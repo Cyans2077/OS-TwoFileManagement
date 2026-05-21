@@ -1,0 +1,19 @@
+\frametitle{字符串序列化 — 长度前缀编码}
+\begin{block}{问题：变长字符串不能直接二进制导出}
+  \end{block}
+  \begin{center}
+  \texttt{"alice"} → \texttt{[05 00 00 00][a][l][i][c][e]}\\
+  \quad\ $\uparrow$ 4B 长度前缀 \ \ $\uparrow$ 5B 内容
+  \end{center}
+\begin{lstlisting}[language=C++]
+// writeString: 先写 4 字节长度，再写内容
+int len = s.size();
+ofs.write((char*)&len, 4);
+ofs.write(s.c_str(), len);
+
+// readString: 先读 4 字节长度，再分配空间读入
+ifs.read((char*)&len, 4);
+char* buf = new char[len];
+ifs.read(buf, len);
+\end{lstlisting}
+  \small 安全判断：len $\le$ 0 或 len $>$ 4096 → 返回空串，防止损坏文件导致崩溃。

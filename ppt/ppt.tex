@@ -1,0 +1,558 @@
+﻿\documentclass[aspectratio=169, xcolor=table]{beamer}
+\usepackage{ctex}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{tcolorbox}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning, calc}
+\usepackage{booktabs}
+
+\definecolor{MainDarkBlue}{RGB}{0, 75, 135}
+\definecolor{SecondBlue}{RGB}{0, 114, 188}
+\definecolor{BlockTitleBlue}{RGB}{0, 80, 120}
+
+\setCJKmainfont{KaiTi}
+\setCJKsansfont{KaiTi}
+\setCJKmonofont{KaiTi}
+
+\usetheme{Madrid}
+\useinnertheme{rounded}
+\setbeamertemplate{navigation symbols}{}
+
+\setbeamercolor{frametitle}{bg=MainDarkBlue, fg=white}
+\setbeamerfont{frametitle}{size=\large, series=\bfseries}
+\setbeamercolor{block title}{bg=BlockTitleBlue, fg=white}
+\setbeamercolor{block body}{bg=gray!10, fg=black}
+\setbeamertemplate{blocks}[rounded][shadow=true]
+\setbeamertemplate{items}[circle]
+\setbeamercolor{item}{fg=SecondBlue}
+
+\setbeamertemplate{footline}{
+  \leavevmode
+  \hbox{
+  \begin{beamercolorbox}[wd=.33\paperwidth,ht=2.5ex,dp=1.125ex,center]{title in head/foot}
+    \color{white}\scriptsize 陈炎松\ \ 王则镔\ \ 金智涵
+  \end{beamercolorbox}
+  \begin{beamercolorbox}[wd=.34\paperwidth,ht=2.5ex,dp=1.125ex,center]{title in head/foot}
+    \color{white}\scriptsize 简单文件系统模拟
+  \end{beamercolorbox}
+  \begin{beamercolorbox}[wd=.33\paperwidth,ht=2.5ex,dp=1.125ex,center]{palette secondary}
+    \color{white}\scriptsize 操作系统课程设计答辩
+  \end{beamercolorbox}}
+  \vskip0pt
+}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{blue},
+  commentstyle=\color{gray},
+  frame=single,
+  breaklines=true,
+  tabsize=2
+}
+
+\begin{document}
+
+{
+\setbeamertemplate{footline}{}
+\begin{frame}[plain]
+  \centering
+  \vspace{1cm}
+  \begin{tcolorbox}[colback=MainDarkBlue, colframe=MainDarkBlue, arc=5pt, middle=10pt]
+    \centering\color{white}\LARGE\bfseries
+    简单文件系统模拟 \\
+    \large 操作系统课程设计答辩报告
+  \end{tcolorbox}
+  \vspace{1cm}
+  {\Large 陈炎松 \quad 王则镔 \quad 金智涵} \\
+  \vspace{0.5cm}
+  \begin{tcolorbox}[colback=gray!10, colframe=SecondBlue, arc=3pt, width=0.65\textwidth]
+    \centering\small
+    二级文件管理系统（哈希表 + 链表）\\
+    位示图模拟磁盘（128 字节管理 1024 块）\\
+    四种文件类型自动识别 \quad gedit 编辑器集成\\
+    C++17 / WSL / Linux 环境
+  \end{tcolorbox}
+  \vfill
+  {\large 2026 年 5 月}
+\end{frame}
+}
+
+\begin{frame}{报告提纲}
+  \tableofcontents
+\end{frame}
+
+\section{项目概览与架构}
+
+\begin{frame}{项目概览}
+  \begin{block}{项目目标}
+    用 C++17 模拟实现一个\textbf{二级文件管理系统}，涵盖用户管理、文件操作、模拟磁盘存储、持久化四个核心层次。
+  \end{block}
+  \vspace{6pt}
+  \begin{itemize}
+    \item \textbf{交互界面}：仿 Linux Shell 风格，集成 gedit 编辑器，支持 12 个大小写不敏感命令。
+    \item \textbf{核心技术}：位示图（First Fit 分配）、BKDR 哈希表（链地址法）、二进制序列化持久化。
+    \item \textbf{安全机制}：用户密码交互式输入（termios 不回显）、保护码权限控制（读/写位检测）、用户隔离。
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{整体架构}
+  \begin{block}{设计原则：模块化分层，单一职责}
+  \end{block}
+  \centering
+  \begin{tikzpicture}[
+    module/.style={rectangle, draw, rounded corners, align=center, minimum width=3.2cm, minimum height=1cm, font=\small\bfseries},
+    arrow/.style={-latex, thick, MainDarkBlue}
+  ]
+    \node[module, fill=MainDarkBlue!10] (main) at (0,0) {main.cpp\\Shell 交互界面};
+    \node[module, fill=SecondBlue!10] (um) at (-4.5,-2.2) {userManager\\哈希表+链表};
+    \node[module, fill=SecondBlue!10] (fm) at (-1.5,-2.2) {fileManager\\链表};
+    \node[module, fill=SecondBlue!10] (dk) at (1.5,-2.2) {disk\\位示图+数组};
+    \node[module, fill=SecondBlue!10] (ps) at (4.5,-2.2) {persistence\\二进制序列化};
+    \foreach \x in {um,fm,dk,ps} \draw[arrow] (main.south) -- (\x.north);
+  \end{tikzpicture}
+  \vspace{6pt}
+  \small main.cpp 是粘合层，通过全局对象 \texttt{gDisk} 和 \texttt{gUm} 串联四个模块。
+\end{frame}
+
+\section{数据结构设计}
+
+\begin{frame}[fragile]{数据结构 — 常量与类型}
+  \begin{columns}[t]
+    \column{0.48\textwidth}
+    \begin{block}{全局常量}
+\begin{lstlisting}[language=C++]
+constexpr int DISK_BLOCK_COUNT = 1024;
+constexpr int BLOCK_SIZE       = 512;
+constexpr int HASH_SIZE        = 101;
+constexpr char* DATA_FILE      = "fs.dat";
+\end{lstlisting}
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{block}{文件类型枚举}
+\begin{lstlisting}[language=C++]
+enum class FileType {
+  CODE, TEXT, IMAGE, UNKNOWN
+};
+\end{lstlisting}
+    \end{block}
+  \end{columns}
+  \vspace{6pt}
+  \small HASH\_SIZE 取质数 101 减少取模碰撞；enum class 强类型枚举避免隐式转 int，类型安全。
+\end{frame}
+
+\begin{frame}[fragile]{数据结构 — FileNode 文件节点}
+\begin{lstlisting}[language=C++]
+struct FileNode {
+  std::string fileName;       // 文件名
+  FileType fileType;          // CODE/TEXT/IMAGE/UNKNOWN, 后缀自动识别
+  std::vector<int> blocks;    // 占用的磁盘块号列表, 动态扩容
+  int prot;                   // 保护码 0~7, 模仿 chmod 八进制高三位
+  int fileSize;               // 文件真实字节数, 读时按此截断
+  FileNode* next;             // 单向链表指针, 头插法 O(1) 插入
+};
+\end{lstlisting}
+\vspace{4pt}
+\small \textbf{为什么 blocks 用 vector<int>？} 写入 50 字节只需 1 块，2000 字节需 4 块。vector 动态扩容，不浪费空间也不限制上限。
+\end{frame}
+
+\begin{frame}[fragile]{数据结构 — UserNode 用户节点}
+\begin{lstlisting}[language=C++]
+struct UserNode {
+  std::string userName;       // 用户名
+  std::string password;       // 密码
+  FileNode* fileList;         // 指向该用户的文件链表头, 实现用户隔离
+  UserNode* next;             // 哈希同槽位下一个用户, 链地址法冲突处理
+};
+\end{lstlisting}
+\begin{block}{next 指针的双重角色}
+  \begin{itemize}
+    \item 在哈希表中，连接同槽位的其他用户（解决 Hash 冲突）
+    \item 文件隔离由独立的 \texttt{fileList} 指针管理，next 不参与文件操作
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\section{模拟磁盘管理}
+
+\begin{frame}{磁盘物理结构}
+  \[
+  \mbox{磁盘} = \mbox{char blocks[1024][512]} \qquad
+  \mbox{位示图} = \mbox{unsigned char bitmap[128]}
+  \]
+  \[
+  \mbox{总容量} = 1024 \times 512 = 524288\ \mbox{字节} \approx 512\ \mbox{KB}
+  \]
+  \begin{block}{位示图原理}
+    128 字节 = 1024 个 bit，每个 bit 对应一个磁盘块。1 = 已占用，0 = 空闲。
+  \end{block}
+  \begin{center}
+  \begin{tikzpicture}[scale=0.75]
+    \foreach \x in {0,...,7} {
+      \draw (\x,0) rectangle ++(0.7,0.7);
+      \node at (\x+0.35,0.35) {\tiny\x};
+    }
+    \foreach \x in {0,...,7} {
+      \draw (\x,-1) rectangle ++(0.7,0.7);
+      \node at (\x+0.35,-0.65) {\tiny\the\numexpr\x+8\relax};
+    }
+    \node at (9,0.35) {\small bitmap[0] 管块 0$\sim$7};
+    \node at (9,-0.65) {\small bitmap[1] 管块 8$\sim$15};
+    \draw[thick, -latex] (9,-1.5) -- node[right] {...} (9,-2.3);
+    \node at (9,-2.8) {\small bitmap[127] 管块 1016$\sim$1023};
+  \end{tikzpicture}
+  \end{center}
+\end{frame}
+
+\begin{frame}[fragile]{位操作实现与分配策略}
+  \begin{block}{三个元操作}
+\begin{lstlisting}[language=C++]
+// 定位：块号 → 字节索引 + 位索引
+int byteIdx = blockNo / 8;
+int bitIdx  = blockNo % 8;
+
+bitmap[byteIdx] |=  (1 << bitIdx);   // 置位（分配）
+bitmap[byteIdx] &= ~(1 << bitIdx);   // 清零（回收）
+bitmap[byteIdx] &   (1 << bitIdx);   // 测试（查询）
+\end{lstlisting}
+  \end{block}
+  \vspace{4pt}
+  \textbf{分配策略 — First Fit（首次适应）：}从块 0 顺序扫描到块 1023，遇到空闲位即分配。
+  \begin{itemize}
+    \item allocBlock(): bitmapTest(i) == 0 → bitmapSet(i) → memset 清空旧数据 → 返回 i
+    \item freeBlock(blockNo): bitmapClear(blockNo) 清零，不擦除数据（下次分配时 memset 清空）
+    \item 扫描完未找到空闲块 → 返回 -1（磁盘满）
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{碎片问题}
+  \begin{block}{内部碎片}
+    最后一个块装不满的空间。例如 600 字节占 2 块（1024 字节），浪费 424 字节。
+    \textbf{解决方案：}通过 fileSize 记录精确大小，读时按 fileSize 截断输出。
+  \end{block}
+  \begin{block}{外部碎片}
+    删除文件后空闲块散布各处，后续分配可能不连续。
+    \textbf{解决方案：}采用 First Fit 策略，课设级别简化处理，不影响系统功能。
+  \end{block}
+  \begin{itemize}
+    \item 位示图开销：128 字节管理 512KB 磁盘，空间开销仅 0.025\%
+  \end{itemize}
+\end{frame}
+
+\section{用户管理}
+
+\begin{frame}{用户管理 — 哈希表设计}
+  \begin{block}{数据结构}
+    101 个槽位的指针数组，链地址法解决冲突。
+  \end{block}
+  \begin{center}
+  \small
+  \texttt{userTable[0] → [userA] → [userB] → nullptr \quad (冲突链)}\\
+  \texttt{userTable[1] → nullptr \quad\quad\quad\quad\quad\quad\quad\; (空槽)}\\
+  \texttt{userTable[2] → [userC] → nullptr \quad\quad\quad\;\; (单用户)}
+  \end{center}
+  \vspace{8pt}
+  \begin{block}{BKDR Hash — 哈希函数}
+    \texttt{hash = hash * 131 + (unsigned char)c; \quad return hash \% 101;}
+  \end{block}
+  \small 乘子 131 是与 Java String Hash 乘子 31 类同的优质系数；槽位数 101 取质数降低碰撞概率。
+\end{frame}
+
+\begin{frame}{用户管理 — 注册与登录}
+  \begin{columns}[t]
+    \column{0.48\textwidth}
+    \textbf{注册流程}
+    \begin{enumerate}
+      \item find() 判重，已存在则拒绝
+      \item new UserNode() 堆上创建节点
+      \item 赋值 userName、password、fileList = nullptr
+      \item 头插法加入哈希链表：\texttt{node->next = userTable[idx]; userTable[idx] = node}
+    \end{enumerate}
+    \column{0.48\textwidth}
+    \textbf{登录流程}
+    \begin{enumerate}
+      \item Hash 定位槽位 → 遍历冲突链比对
+      \item 用户不存在 → 返回 -1
+      \item 密码不匹配 → 返回 -2
+      \item 成功 → \texttt{currentUser = u}
+    \end{enumerate}
+  \end{columns}
+  \vspace{8pt}
+  \textbf{当前状态判断全靠 currentUser 指针：}\\
+  指向某 UserNode = 已登录；nullptr = 未登录。logout 仅置空指针，不删数据。
+\end{frame}
+
+\section{文件管理}
+
+\begin{frame}{文件管理 — 创建与删除}
+  \begin{columns}[t]
+    \column{0.48\textwidth}
+    \begin{block}{创建文件}
+      \begin{enumerate}
+        \item find() 判重，已存在则拒绝
+        \item new FileNode() → 赋值
+        \item 后缀自动识别类型（.cpp→CODE, .txt→TEXT）
+        \item 头插法挂载：\texttt{node→next = user→fileList; user→fileList = node}
+      \end{enumerate}
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{block}{删除文件}
+      \begin{enumerate}
+        \item 遍历链表，找目标 + 记录前驱
+        \item 遍历 blocks，全部 freeBlock 回收位示图
+        \item 链表摘除（头节点或中间节点）
+        \item delete p 释放 FileNode 内存
+      \end{enumerate}
+    \end{block}
+  \end{columns}
+  \vspace{6pt}
+  \textbf{头插法效果：}dir 列目录时后创建的在前面，插入 O(1)，不需维护尾指针。\\
+  \textbf{删除顺序：}先回收磁盘块再释放内存，避免位示图永久泄漏。
+\end{frame}
+
+\begin{frame}{文件类型识别与保护码}
+  \begin{columns}[t]
+    \column{0.45\textwidth}
+    \textbf{自动类型识别}
+    \begin{center}
+    \begin{tabular}{c|l}
+    \textbf{类别} & \textbf{后缀} \\ \hline
+    CODE & .c .cpp .py .java .h .js .ts \\
+    TEXT & .txt .md .log .csv .json .xml \\
+    IMAGE & .bmp .jpg .jpeg .png .gif \\
+    UNKNOWN & 其他或无后缀
+    \end{tabular}
+    \end{center}
+    \column{0.55\textwidth}
+    \textbf{保护码（prot 0$\sim$7）}
+    \begin{itemize}
+      \item 模仿 chmod 八进制权限高三位
+      \item bit2(r=4)：open \& read 检查 → \texttt{prot \& 4}
+      \item bit1(w=2)：write 检查 → \texttt{prot \& 2}
+      \item bit0(x=1)：预留，未使用
+      \item 默认 prot=6 (rw-)，可读可写
+    \end{itemize}
+  \end{columns}
+  \vspace{6pt}
+  \small 权限检查在命令层做，文件管理层不检查——保持单一职责原则。
+\end{frame}
+
+\section{用户隔离}
+
+\begin{frame}{用户隔离机制}
+  \begin{block}{核心设计}
+    每个 UserNode 有独立的 \texttt{FileNode* fileList}。login 后 currentUser 指向对应节点，所有文件操作基于 \texttt{currentUser→fileList}。
+  \end{block}
+  \begin{center}
+  \begin{tabular}{rcl}
+    alice 登录 & → & 操作 alice\_node.fileList \\
+    bob 登录   & → & 操作 bob\_node.fileList \quad（看不到 alice 的文件）
+  \end{tabular}
+  \end{center}
+  \vspace{6pt}
+  \begin{itemize}
+    \item \texttt{users} 命令只列出用户名，不暴露密码
+    \item 密码保护 + 文件链表物理隔离 = 用户之间数据完全透明可控
+  \end{itemize}
+\end{frame}
+
+\section{持久化}
+
+\begin{frame}{持久化方案}
+  \begin{block}{方案选择：退出全量保存 + 启动全量加载}
+  \end{block}
+  \begin{center}
+  \small
+  \begin{tabular}{c|c|c|c}
+    \textbf{方案} & \textbf{难度} & \textbf{数据安全} & \textbf{性能} \\ \hline
+    仅内存（不持久化） & 简单 & 差（关掉就没了） & 最快 \\
+    \textbf{退出全量保存} $\surd$ & 中等 & 好（正常退出不丢） & 好 \\
+    实时增量保存 & 复杂 & 最好（崩溃也不丢） & IO 频繁
+  \end{tabular}
+  \end{center}
+  \vspace{8pt}
+  \textbf{二进制文件格式 fs.dat：}\\[2pt]
+  \small [totalUsers] → [userName][password][fileCount] → [fileName][type][blocks][prot][size] → [bitmap 128B] → [被占用块内容]
+\end{frame}
+
+\begin{frame}[fragile]{字符串序列化 — 长度前缀编码}
+  \begin{block}{问题：变长字符串不能直接二进制导出}
+  \end{block}
+  \begin{center}
+  \texttt{"alice"} → \texttt{[05 00 00 00][a][l][i][c][e]}\\
+  \quad\ $\uparrow$ 4B 长度前缀 \ \ $\uparrow$ 5B 内容
+  \end{center}
+\begin{lstlisting}[language=C++]
+// writeString: 先写 4 字节长度，再写内容
+int len = s.size();
+ofs.write((char*)&len, 4);
+ofs.write(s.c_str(), len);
+
+// readString: 先读 4 字节长度，再分配空间读入
+ifs.read((char*)&len, 4);
+char* buf = new char[len];
+ifs.read(buf, len);
+\end{lstlisting}
+  \small 安全判断：len $\le$ 0 或 len $>$ 4096 → 返回空串，防止损坏文件导致崩溃。
+\end{frame}
+
+\begin{frame}{持久化流程总结}
+  \begin{enumerate}
+    \item \textbf{启动} → persistLoad() 尝试读取 fs.dat
+    \begin{itemize}
+      \item 文件存在 → 恢复所有用户/文件/bitmap/磁盘块
+      \item 文件不存在（首次运行）→ 空系统启动
+    \end{itemize}
+    \item \textbf{运行} → 所有操作在内存进行（register/login/create/delete/open/write/read）
+    \item \textbf{退出} → persistSave() 全量写入：遍历哈希表 → 遍历文件链表 → 写 bitmap → 写被占用的磁盘块
+  \end{enumerate}
+  \vspace{8pt}
+  \textbf{为什么只写被占用的块？} 空闲块内容全 0，没必要浪费 IO。读回时先 restoreBitmap 恢复位示图，再按 bitmap 逐块读回。磁盘利用率低时 fs.dat 能小很多倍。
+\end{frame}
+
+\section{Shell 交互与 gedit 集成}
+
+\begin{frame}{Shell 交互界面}
+  \begin{columns}[t]
+    \column{0.5\textwidth}
+    \textbf{命令列表}
+    \begin{center}
+    \small
+    \begin{tabular}{c|c|c}
+    \textbf{命令} & \textbf{别名} & \textbf{可用} \\ \hline
+    register & — & 登录前 \\
+    login & — & 登录前 \\
+    logout & — & 登录后 \\
+    users & — & 始终 \\
+    dir & ls & 登录后 \\
+    create & — & 登录后 \\
+    delete & rm & 登录后 \\
+    open & — & 登录后 \\
+    write & — & 登录后 \\
+    read & cat & 登录后 \\
+    \end{tabular}
+    \end{center}
+    \column{0.5\textwidth}
+    \textbf{提示符设计}
+    \begin{itemize}
+      \item 未登录：\texttt{os-shell>}（青色 ANSI）
+      \item 已登录：\texttt{alice@os-shell:\textasciitilde\$}（青色）
+      \item 与 WSL 默认绿色区分
+    \end{itemize}
+    \vspace{8pt}
+    \textbf{密码安全}
+    \begin{itemize}
+      \item termios 关闭 ECHO，输入不回显
+      \item register 需确认密码，防止输错
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{exit 智能退出与 gedit 集成}
+  \begin{block}{exit 智能退出}
+    \begin{itemize}
+      \item 已登录状态 → logout()，回到 os-shell>，不退出程序
+      \item 未登录状态（顶级）→ persistSave() 保存 → break 退出
+    \end{itemize}
+  \end{block}
+  \begin{block}{gedit 编辑器集成（fork + exec）}
+    \begin{itemize}
+      \item \textbf{open（只读）：}exportFileToTemp() → fork+execlp("gedit") → waitpid → 不导回
+      \item \textbf{write（编辑写回）：}exportFileToTemp() → fork+execlp("gedit") → waitpid → importTempToFile()
+      \item \textbf{无 gedit 降级：}open → 终端显示 / write → 逐行交互输入
+      \item 临时文件用 mkstemp() 安全创建，ftruncate() 截断到 fileSize
+      \item \textbf{importTempToFile()：}先 freeBlock 全部旧块，再 allocBlock 重新分配写入
+    \end{itemize}
+  \end{block}
+\end{frame}
+
+\section{常见问题}
+
+\begin{frame}{常见问题 FAQ（一）}
+  \begin{block}{Q1：一级为什么用哈希表？}
+    用户查找是高频操作（login/register 都要查重）。哈希表 O(1) 查找比链表 O(n) 效率高得多。BKDR Hash 乘子 131 经大量测试验证为优质系数。
+  \end{block}
+  \begin{block}{Q2：哈希冲突怎么解决？}
+    链地址法（Separate Chaining）。同槽位多个用户用单向链表串联，查找时先定位槽位再顺序遍历链表比对用户名。
+  \end{block}
+  \begin{block}{Q3：二级为什么用链表不用哈希表？}
+    单用户下文件少（通常几十个以内），O(n) 可忽略。链表实现简单、空间开销小，删除只需改一个指针。这是"简单实现换可维护性"的权衡。
+  \end{block}
+  \begin{block}{Q4：位示图为什么用 128 字节？}
+    1024 个块 / 8 bit 每字节 = 128 字节。用位示图管理空闲块在三种经典方案（空闲表、空闲链、位示图）中最节省空间。
+  \end{block}
+\end{frame}
+
+\begin{frame}{常见问题 FAQ（二）}
+  \begin{block}{Q5：多块文件怎么处理？}
+    vector<int> blocks 存所有块号。写入循环 allocBlock，每块 512 字节，fileSize 记录精确大小，读时按 fileSize 截断。
+  \end{block}
+  \begin{block}{Q6：磁盘满了怎么办？}
+    allocBlock() 扫描 1024 块全满时返回 -1，write 和 importTempToFile 检测到 -1 停止分配，输出"Disk full"提示。
+  \end{block}
+  \begin{block}{Q7：为什么先回收磁盘块再释放内存？}
+    如果先 delete p 释放 FileNode，blocks 向量随对象析构丢失，无法调用 freeBlock 回收位示图，导致磁盘块永久泄漏。
+  \end{block}
+  \begin{block}{Q8：密码明文存储安全吗？}
+    课设范围内合理简化。真实 OS 存密码哈希（SHA-256 + salt），但 termios 不回显 + 命令行 history 不泄露，已是课设级别的良好安全实践。
+  \end{block}
+\end{frame}
+
+\begin{frame}{常见问题 FAQ（三）}
+  \begin{block}{Q9：保护码 0$\sim$7 分别代表什么？}
+    prot \& 4 控制读（open/read 检查），prot \& 2 控制写（write 检查），prot \& 1 预留。默认 6 (rw-) 可读可写。如 prot=4 则只读不可写。
+  \end{block}
+  \begin{block}{Q10：open 和 write 和 read 三者区别？}
+    open：导出临时文件→fork gedit→不导回（只读）。write：导出→fork gedit→关闭后 importTempToFile 导回磁盘（可写）。read：终端直接输出（最轻量）。
+  \end{block}
+  \begin{block}{Q11：C++17 用到了哪些特性？}
+    std::string / std::vector / RAII（文件流自动关闭）、enum class 强类型枚举、constexpr 编译期常量、auto 类型推导、range-for 循环、mkstemp/exec/fork POSIX API。
+  \end{block}
+  \begin{block}{Q12：fs.dat 为什么要只写被占用的块？}
+    空闲块全 0 没必要写 IO。读回时先 restoreBitmap，再按位示图逐块读回。磁盘利用率低时 fs.dat 能小很多倍。
+  \end{block}
+\end{frame}
+
+\section{总结}
+
+\begin{frame}{项目总结}
+  \begin{itemize}
+    \item \textbf{代码规模：}总计约 1140 行 C++ 核心代码
+    \item \textbf{模块构成：}common.h + disk + userManager + fileManager + persistence + main
+    \item \textbf{数据结构：}哈希表（BKDR Hash + 链地址法）+ 单向链表（头插法）
+    \item \textbf{磁盘管理：}位示图（128 字节管 1024 块）+ First Fit 分配策略
+    \item \textbf{持久化：}二进制序列化 + 长度前缀编码，退出全量保存启动全量加载
+    \item \textbf{交互体验：}gedit 集成 + termios 密码输入 + ANSI 颜色提示符
+    \item \textbf{安全机制：}用户隔离 + 密码保护 + 保护码权限控制
+  \end{itemize}
+  \vspace{10pt}
+  \begin{center}
+  \begin{tabular}{c|c|l}
+    \textbf{文件} & \textbf{行数} & \textbf{职责} \\ \hline
+    common.h & 55 & 全局常量、FileType 枚举、结构体 \\
+    disk.h/.cpp & 30+140 & 位示图元操作、First Fit 分配 \\
+    userManager.h/.cpp & 40+120 & BKDR Hash、注册/登录/注销 \\
+    fileManager.h/.cpp & 18+130 & 链表头插法、类型识别、保护码 \\
+    persistence.h/.cpp & 15+135 & 二进制序列化、长度前缀编码 \\
+    main.cpp & 460 & Shell 交互、gedit 集成
+  \end{tabular}
+  \end{center}
+\end{frame}
+
+{
+\setbeamertemplate{footline}{}
+\begin{frame}[plain]
+  \centering
+  \vspace{2cm}
+  {\Huge \color{MainDarkBlue} \bfseries 感谢聆听！} \\
+  \vspace{1cm}
+  {\Large 请各位老师批评指正} \\
+  \vspace{1.5cm}
+  {\large 陈炎松 \quad 王则镔 \quad 金智涵} \\
+  \vspace{0.5cm}
+  {\small 操作系统课程设计 · 简单文件系统模拟}
+\end{frame}
+}
+
+\end{document}

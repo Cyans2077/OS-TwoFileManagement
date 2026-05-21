@@ -1,0 +1,10 @@
+\beamer@sectionintoc {1}{项目概览与架构}{3}{0}{1}
+\beamer@sectionintoc {2}{数据结构设计}{5}{0}{2}
+\beamer@sectionintoc {3}{模拟磁盘管理}{8}{0}{3}
+\beamer@sectionintoc {4}{用户管理}{11}{0}{4}
+\beamer@sectionintoc {5}{文件管理}{13}{0}{5}
+\beamer@sectionintoc {6}{用户隔离}{15}{0}{6}
+\beamer@sectionintoc {7}{持久化}{16}{0}{7}
+\beamer@sectionintoc {8}{Shell 交互与 gedit 集成}{19}{0}{8}
+\beamer@sectionintoc {9}{常见问题}{21}{0}{9}
+\beamer@sectionintoc {10}{总结}{24}{0}{10}
